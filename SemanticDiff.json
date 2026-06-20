@@ -1,0 +1,237 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://origin-lite.dev/schemas/SemanticDiff/v1.0.json",
+  "$comment": "v1.0; no breaking change in minor; breaking => major + 90-day deprecation window (both versions published and supported for 90 days)",
+  "title": "SemanticDiff",
+  "description": "Typed AST-level change graph for a pull request. Replaces unified line diff as the machine-readable input for agents and review tools.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "prId",
+    "baseSha",
+    "headSha",
+    "files",
+    "entityChanges",
+    "symbolsAdded",
+    "symbolsRemoved",
+    "symbolsModified",
+    "callGraphDelta",
+    "riskSignals",
+    "rawPatch",
+    "computedAt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Schema version — always '1.0' for this major version."
+    },
+    "prId": {
+      "type": "string",
+      "description": "Pull-request identifier in '<owner>/<repo>#<number>' format.",
+      "pattern": "^[^/]+/[^#]+#[0-9]+$"
+    },
+    "baseSha": {
+      "type": "string",
+      "description": "Git SHA of the base (merge-base) commit.",
+      "pattern": "^[0-9a-f]{40,64}$"
+    },
+    "headSha": {
+      "type": "string",
+      "description": "Git SHA of the PR head commit.",
+      "pattern": "^[0-9a-f]{40,64}$"
+    },
+    "files": {
+      "type": "array",
+      "description": "Per-file summary.",
+      "items": { "$ref": "#/$defs/FileDelta" }
+    },
+    "entityChanges": {
+      "type": "array",
+      "description": "Typed changes at function/class/method level.",
+      "items": { "$ref": "#/$defs/EntityChange" }
+    },
+    "symbolsAdded": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Symbol" }
+    },
+    "symbolsRemoved": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Symbol" }
+    },
+    "symbolsModified": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Symbol" }
+    },
+    "callGraphDelta": {
+      "$ref": "#/$defs/CallGraphDelta"
+    },
+    "riskSignals": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/RiskSignal" }
+    },
+    "declaredNameRemovals": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Bare binding names whose declaration count decreased from base to head (Wave 1.12 rename/remove signal). A non-empty set means the PR renamed or removed a binding; the commutation oracle fails closed. Optional — absent is equivalent to an empty array (no declared-name removals detected)."
+    },
+    "rawPatch": {
+      "type": "string",
+      "description": "Full unified diff retained for display. NOT used by machine consumers."
+    },
+    "computedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 timestamp of when this diff was computed."
+    }
+  },
+  "$defs": {
+    "EntitySnapshot": {
+      "type": "object",
+      "required": ["name", "kind", "startLine", "endLine", "astHash"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "kind": {
+          "type": "string",
+          "enum": ["function", "method", "class", "interface", "export", "type-alias"]
+        },
+        "signature": {
+          "type": "string",
+          "description": "Type signature if extractable from the AST."
+        },
+        "startLine": { "type": "integer", "minimum": 1 },
+        "endLine": { "type": "integer", "minimum": 1 },
+        "astHash": {
+          "type": "string",
+          "description": "sha256(body AST subtree) — body-content hash; stable across renames, changes when the body changes. Used for rename DETECTION, not identity.",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "EntityChange": {
+      "type": "object",
+      "required": ["type", "file", "entityId", "callSitesAffected"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "FunctionAdded",
+            "FunctionRemoved",
+            "SignatureChanged",
+            "ClassAdded",
+            "ClassRemoved",
+            "ImportAdded",
+            "ImportRemoved",
+            "SymbolRenamed",
+            "BodyChanged",
+            "TypeAliasAdded",
+            "TypeAliasRemoved",
+            "Unknown"
+          ]
+        },
+        "file": { "type": "string" },
+        "entityId": {
+          "type": "string",
+          "description": "sha256(\"<canonical-path>::<kind>::<name>\") — stable, rename-stable entity identity. Not astHash-derived; see src/diff/entity-id.ts."
+        },
+        "before": { "$ref": "#/$defs/EntitySnapshot" },
+        "after": { "$ref": "#/$defs/EntitySnapshot" },
+        "callSitesAffected": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Entity IDs that call/import this entity."
+        }
+      }
+    },
+    "Symbol": {
+      "type": "object",
+      "required": ["name", "file", "entityId", "kind", "startLine", "endLine"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "file": { "type": "string" },
+        "entityId": { "type": "string" },
+        "kind": {
+          "type": "string",
+          "enum": ["function", "method", "class", "interface", "export", "type-alias"]
+        },
+        "startLine": { "type": "integer", "minimum": 1 },
+        "endLine": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "RiskSignal": {
+      "type": "object",
+      "required": ["kind", "file", "detail"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "auth-module-touched",
+            "sql-added",
+            "secret-pattern",
+            "migration-added",
+            "dependency-added",
+            "dependency-removed",
+            "test-removed"
+          ]
+        },
+        "file": { "type": "string" },
+        "detail": { "type": "string" }
+      }
+    },
+    "FileDelta": {
+      "type": "object",
+      "required": ["file", "linesAdded", "linesRemoved", "parseError"],
+      "additionalProperties": false,
+      "properties": {
+        "file": { "type": "string" },
+        "linesAdded": { "type": "integer", "minimum": 0 },
+        "linesRemoved": { "type": "integer", "minimum": 0 },
+        "parseError": {
+          "type": "boolean",
+          "description": "True when tree-sitter emitted ERROR/MISSING nodes; diff falls back to line-level."
+        }
+      }
+    },
+    "CallGraphDelta": {
+      "type": "object",
+      "required": ["addedEdges", "removedEdges", "unresolvedCallSites"],
+      "additionalProperties": false,
+      "properties": {
+        "addedEdges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["from", "to"],
+            "additionalProperties": false,
+            "properties": {
+              "from": { "type": "string" },
+              "to": { "type": "string" }
+            }
+          }
+        },
+        "removedEdges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["from", "to"],
+            "additionalProperties": false,
+            "properties": {
+              "from": { "type": "string" },
+              "to": { "type": "string" }
+            }
+          }
+        },
+        "unresolvedCallSites": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Per-reference fail-closed signal: count of call sites whose callee could not be grounded to a known entity. callerGraphAvailable = (unresolvedCallSites === 0)."
+        }
+      }
+    }
+  }
+}

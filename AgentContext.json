@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://origin-lite.dev/schemas/AgentContext/v1.0.json",
+  "$comment": "v1.0; no breaking change in minor; breaking => major + 90-day deprecation window (both versions published and supported for 90 days)",
+  "title": "AgentContext",
+  "description": "Open provenance record for a single review lane. HMAC-signed per verdict. The open standard no competitor exposes — enterprises evaluate conformance before vendor selection.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "agentId",
+    "model",
+    "prId",
+    "lane",
+    "inputDigest",
+    "toolCalls",
+    "reasoningSummary",
+    "confidence",
+    "humanApprovalRequired",
+    "timestamp",
+    "signature"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "agentId": {
+      "type": "string",
+      "description": "Agent identifier e.g. 'origin-lite/security-reviewer@1.0.0'.",
+      "pattern": "^[a-z0-9-]+/[a-z0-9-]+-reviewer@[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "model": {
+      "type": "string",
+      "description": "Model identifier e.g. 'claude-sonnet-4-6'."
+    },
+    "prId": {
+      "type": "string",
+      "description": "'<owner>/<repo>#<number>'",
+      "pattern": "^[^/]+/[^#]+#[0-9]+$"
+    },
+    "lane": {
+      "type": "string",
+      "enum": ["security", "correctness", "style", "tests"]
+    },
+    "inputDigest": {
+      "type": "string",
+      "description": "sha256(semantic_diff_blob + policy_blob + system_prompt).",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "toolCalls": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/ToolCallRecord" }
+    },
+    "reasoningSummary": {
+      "type": "string",
+      "description": "Distilled rationale — max 500 tokens.",
+      "maxLength": 4000
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0
+    },
+    "humanApprovalRequired": {
+      "type": "boolean"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "signature": {
+      "type": "string",
+      "description": "HMAC-SHA256(agentId || prId || lane || inputDigest || timestamp, AGENT_SIGNING_KEY)."
+    }
+  },
+  "$defs": {
+    "ToolCallRecord": {
+      "type": "object",
+      "required": ["tool", "inputDigest", "outputDigest", "durationMs", "timestamp"],
+      "additionalProperties": false,
+      "properties": {
+        "tool": { "type": "string" },
+        "inputDigest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "outputDigest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  }
+}

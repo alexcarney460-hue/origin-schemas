@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://origin-lite.dev/schemas/ConflictDescriptor/v1.0.json",
+  "$comment": "v1.0; no breaking change in minor; breaking => major + 90-day deprecation window (both versions published and supported for 90 days)",
+  "title": "ConflictDescriptor",
+  "description": "Typed conflict object that replaces <<<<<< text markers as structured LLM input. autoResolvable=true when the commutation oracle confirms disjoint entity sets and reference edges. Stored in origin.conflict_descriptors.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "conflictId",
+    "file",
+    "kind",
+    "basePatch",
+    "headPatch",
+    "sharedEntities",
+    "resolutionCandidates",
+    "autoResolvable",
+    "detectedAt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "conflictId": {
+      "type": "string",
+      "description": "Unique ID for this conflict instance."
+    },
+    "file": {
+      "type": "string",
+      "description": "Repository-relative file path where the conflict was detected."
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["structural", "semantic", "signature", "import-order", "rename"]
+    },
+    "basePatch": {
+      "$ref": "SemanticDiff.json#/$defs/EntityChange",
+      "description": "The entity change from the base PR."
+    },
+    "headPatch": {
+      "$ref": "SemanticDiff.json#/$defs/EntityChange",
+      "description": "The entity change from the head PR."
+    },
+    "sharedEntities": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Entity IDs (stable astHash-derived) touched by both base and head patches."
+    },
+    "resolutionCandidates": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/ResolutionCandidate" },
+      "description": "Proposed resolutions. Populated by the LLM resolver when autoResolvable=false."
+    },
+    "autoResolvable": {
+      "type": "boolean",
+      "description": "True when commutation oracle passes: disjoint(entityIds_A union removes_A, entityIds_B union removes_B) AND disjoint(refEdges_A, refEdges_B). False for rename-vs-caller pairs."
+    },
+    "detectedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "resolvedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 timestamp of resolution. Absent when unresolved."
+    },
+    "chosenResolution": {
+      "$ref": "#/$defs/ResolutionCandidate",
+      "description": "The chosen resolution. Absent when unresolved."
+    }
+  },
+  "$defs": {
+    "ResolutionCandidate": {
+      "type": "object",
+      "required": ["strategy", "rationale", "confidence", "resultAstHash"],
+      "additionalProperties": false,
+      "properties": {
+        "strategy": {
+          "type": "string",
+          "enum": ["take-base", "take-head", "merge-both", "manual"]
+        },
+        "rationale": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "resultAstHash": {
+          "type": "string",
+          "description": "sha256 of the normalised AST of the proposed resolution — used by the type-check backstop.",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://origin-lite.dev/schemas/MergeState/v1.0.json",
+  "$comment": "v1.0; no breaking change in minor; breaking => major + 90-day deprecation window (both versions published and supported for 90 days)",
+  "title": "MergeState",
+  "description": "Machine-readable merge decision document for a PR. Event-sourced: current state = latest row in origin.pr_merge_state. Modelled on the jujutsu Merge<T> algebra where T = AstEntity — conflicts are first-class committable values, never nested <<< markers.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "prId",
+    "decision",
+    "lanes",
+    "overallScore",
+    "blockers",
+    "warnings",
+    "agentContexts",
+    "policyRef",
+    "structuredComment",
+    "computedAt"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "1.0"
+    },
+    "prId": {
+      "type": "string",
+      "pattern": "^[^/]+/[^#]+#[0-9]+$"
+    },
+    "decision": {
+      "type": "string",
+      "enum": ["PASS", "ESCALATE", "BLOCK"],
+      "description": "PASS = all lanes approve + policy satisfied; ESCALATE = needs human; BLOCK = hard block."
+    },
+    "lanes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/ReviewLane" }
+    },
+    "overallScore": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Aggregate score 0-100. Worst lane score wins (minimum across lanes)."
+    },
+    "blockers": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Finding" },
+      "description": "Findings with severity >= high."
+    },
+    "warnings": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Finding" },
+      "description": "Findings with severity == medium."
+    },
+    "agentContexts": {
+      "type": "array",
+      "items": { "$ref": "AgentContext.json" },
+      "description": "Full provenance — one AgentContext per lane."
+    },
+    "policyRef": {
+      "type": "string",
+      "description": "Git SHA of the policy.yml/toml used at verdict time.",
+      "pattern": "^[0-9a-f]{40,64}$"
+    },
+    "mergeReadyAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601; set when decision=PASS and auto-merge is eligible."
+    },
+    "escalationReason": {
+      "type": "string",
+      "description": "Human-readable reason; set when decision=ESCALATE."
+    },
+    "blockReason": {
+      "type": "string",
+      "description": "Human-readable reason; set when decision=BLOCK."
+    },
+    "structuredComment": {
+      "type": "string",
+      "description": "Pre-rendered markdown for the GitHub PR comment."
+    },
+    "computedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "$defs": {
+    "Finding": {
+      "type": "object",
+      "required": ["severity", "lane", "title", "detail", "entityIds"],
+      "additionalProperties": false,
+      "properties": {
+        "severity": {
+          "type": "string",
+          "enum": ["critical", "high", "medium", "low", "info"]
+        },
+        "lane": {
+          "type": "string",
+          "enum": ["security", "correctness", "style", "tests"]
+        },
+        "title": { "type": "string" },
+        "detail": { "type": "string" },
+        "file": { "type": "string" },
+        "startLine": { "type": "integer", "minimum": 1 },
+        "endLine": { "type": "integer", "minimum": 1 },
+        "entityIds": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "ReviewLane": {
+      "type": "object",
+      "required": ["lane", "verdict", "score", "confidence", "findings", "agentContextId"],
+      "additionalProperties": false,
+      "properties": {
+        "lane": {
+          "type": "string",
+          "enum": ["security", "correctness", "style", "tests"]
+        },
+        "verdict": {
+          "type": "string",
+          "enum": ["approve", "request_changes", "block"]
+        },
+        "score": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0
+        },
+        "findings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/Finding" }
+        },
+        "agentContextId": {
+          "type": "string",
+          "description": "ID of the AgentContext record that produced this verdict."
+        }
+      }
+    }
+  }
+}
